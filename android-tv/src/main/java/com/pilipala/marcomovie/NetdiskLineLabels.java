@@ -20,6 +20,8 @@ final class NetdiskLineLabels {
 
     /** 逐集标记：压缩包集在选集列表里的后缀。 */
     static final String EPISODE_ARCHIVE_SUFFIX = " · 压缩包";
+    /** 名字是 .iso 这类、但服务端也没说是视频的文件：真镜像，播放器放不了。 */
+    static final String EPISODE_IMAGE_SUFFIX = " · 镜像";
 
     private NetdiskLineLabels() {}
 
@@ -58,9 +60,11 @@ final class NetdiskLineLabels {
      * 判据与整条线路的 {@link #isNonVideoName} 同一张扩展名表。
      */
     static String episodeSuffix(Cms.Episode episode) {
+        // 服务端说它是视频就以服务端为准（.iso/.mp3 也可能真是视频）。
+        if (episode != null && episode.videoHint) return "";
         String name = episodeFileName(episode);
-        // 伪装后缀是视频，不加「音频/压缩包」标记；判定统一走 NetdiskFileName。
-        if (NetdiskFileName.disguised(name)) return "";
+        // 名字像伪装、服务端又没说是视频：按镜像算，别让用户点进去等失败。
+        if (NetdiskFileName.disguised(name)) return EPISODE_IMAGE_SUFFIX;
         String bare = trimTrailingDecoration(name);
         if (isArchiveName(name) || isArchiveName(bare)) return EPISODE_ARCHIVE_SUFFIX;
         if (isAudioName(name) || isAudioName(bare)) return EPISODE_AUDIO_SUFFIX;
@@ -81,6 +85,10 @@ final class NetdiskLineLabels {
      */
     static boolean isPlayableEpisode(Cms.Episode episode) {
         return episodeSuffix(episode).isEmpty();
+    }
+
+    static boolean isImageEpisode(Cms.Episode episode) {
+        return EPISODE_IMAGE_SUFFIX.equals(episodeSuffix(episode));
     }
 
     /** 这条线路里第一条可播的集；一条可播的都没有时返回 null。 */

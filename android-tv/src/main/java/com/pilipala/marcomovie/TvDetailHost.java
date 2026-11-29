@@ -1464,7 +1464,6 @@ final class TvDetailHost {
         if (line == null || line.episodes == null) return false;
         for (Cms.Episode episode : line.episodes) {
             if (episode == null) continue;
-            if (NetdiskFileName.disguised(NetdiskLineLabels.episodeFileName(episode))) continue;
             if (NetdiskLineLabels.isPlayableEpisode(episode)) return true;
         }
         return false;
@@ -1607,7 +1606,7 @@ final class TvDetailHost {
                 if (line == null || line.episodes == null || line.episodes.isEmpty()) continue;
                 Cms.Episode first = line.episodes.get(0);
                 if (first == null) continue;
-                if (NetdiskFileName.disguised(NetdiskLineLabels.episodeFileName(first))) continue;
+                // 只看服务端类型 + 音频/压缩包，不再按后缀猜（.iso 也可能是视频）。
                 if (!NetdiskLineLabels.isPlayableEpisode(first)) continue;
                 selection.select(line.name, 0, line.episodes.size());
                 lineBookmark = null;

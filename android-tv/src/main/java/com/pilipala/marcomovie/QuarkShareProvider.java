@@ -102,6 +102,7 @@ final class QuarkShareProvider implements NetdiskShareProvider {
             Cms.Episode episode = new Cms.Episode();
             episode.name = file.name;
             episode.url = file.id;
+            episode.videoHint = file.video;
             line.episodes.add(episode);
         }
         return Collections.singletonList(line);
@@ -138,7 +139,7 @@ final class QuarkShareProvider implements NetdiskShareProvider {
                     .append(token.stoken)
                     .append("++")
                     .append(file.size);
-            out.add(new FilePlan(file.name, id.toString()));
+            out.add(new FilePlan(file.name, id.toString(), file.video));
         }
         AppLog.w(
                 TAG,
@@ -314,12 +315,14 @@ final class QuarkShareProvider implements NetdiskShareProvider {
                 continue;
             }
             String name = NetdiskShareHttp.optString(obj, "file_name");
+            String format = NetdiskShareHttp.optString(obj, "format_type").trim().toLowerCase(java.util.Locale.ROOT);
             out.add(
                     new ShareFile(
                             fid,
                             token,
                             name,
                             size,
+                            format.startsWith("video/"),
                             NetdiskShareHttp.joinPath(dirPath, name)));
         }
     }
@@ -348,14 +351,22 @@ final class QuarkShareProvider implements NetdiskShareProvider {
         final String fid;
         final String token;
         final String name;
+        final boolean video;
         final long size;
         final String sortKey;
 
-        ShareFile(String fid, String token, String name, long size, String sortKey) {
+        ShareFile(
+                String fid,
+                String token,
+                String name,
+                long size,
+                boolean video,
+                String sortKey) {
             this.fid = fid;
             this.token = token;
             this.name = name;
             this.size = size;
+            this.video = video;
             this.sortKey = sortKey;
         }
     }
@@ -374,10 +385,12 @@ final class QuarkShareProvider implements NetdiskShareProvider {
     private static final class FilePlan {
         final String name;
         final String id;
+        final boolean video;
 
-        FilePlan(String name, String id) {
+        FilePlan(String name, String id, boolean video) {
             this.name = name;
             this.id = id;
+            this.video = video;
         }
     }
 }

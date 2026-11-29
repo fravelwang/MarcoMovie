@@ -328,6 +328,8 @@ public final class Cms {
 
     public static final class Episode {
         public String name, url;
+        /** 网盘服务端说这个文件是视频（夸克 {@code format_type}）；名字不可靠时以它为准。 */
+        public boolean videoHint;
         public final Map<String, String> headers = new LinkedHashMap<>();
         public JSONObject media = new JSONObject();
         /**
