@@ -1390,7 +1390,9 @@ final class TvDetailHost {
             Runnable onNothing) {
         if (a == null || site == null || resolved == null) return false;
         String key = site.key == null ? "" : site.key;
-        if (NetdiskLineLabels.hasVideoLine(resolved)) return false;
+        // 站点页里的正常分享（百度/UC）作为**追加**线路补进来，插件给的夸克线保留：
+        // 夸克线能播就默认它，不能播（全是伪装后缀）才让补的线当默认。
+        final boolean preferShareLine = !hasPlayableEpisode(resolved);
         // 数字 id 在多个站之间会撞，w2x 系可以按 id 认；其它站点（如 95 站配置里的「花卷」）
         // 只认「这次详情刚抓过的那张页」，也就是 3 分钟内最近一条，避免把别站的同名 id 页面并进来。
         String pageUrl = key.startsWith("w2x_") ? DetailPageTrace.forVideo(resolved.id) : "";
@@ -1417,7 +1419,9 @@ final class TvDetailHost {
                                             + (shareLines == null ? 0 : shareLines.size())
                                             + " url="
                                             + url);
-                            rebindAfterShare(a, site, resolved, bookmark, ui, valid, shareLines, true);
+                            rebindAfterShare(
+                                    a, site, resolved, bookmark, ui, valid, shareLines,
+                                    preferShareLine);
                         },
                         () -> {
                             AppLog.w("Detail", "page fallback: no lines url=" + url);
@@ -1427,6 +1431,21 @@ final class TvDetailHost {
             AppLog.w("Detail", "page fallback: dispatch url=" + url + " match=" + matched);
         }
         return dispatched;
+    }
+
+    /** 至少有一集不是伪装后缀、也不是音频/压缩包的集。 */
+    private static boolean hasPlayableEpisode(Cms.Video video) {
+        if (video == null || video.lines == null) return false;
+        for (Cms.Line line : video.lines) {
+            if (line == null || line.episodes == null) continue;
+            for (Cms.Episode episode : line.episodes) {
+                if (episode == null) continue;
+                String name = NetdiskLineLabels.episodeFileName(episode);
+                if (NetdiskFileName.disguised(name)) continue;
+                if (NetdiskLineLabels.isPlayableEpisode(episode)) return true;
+            }
+        }
+        return false;
     }
 
     /**
