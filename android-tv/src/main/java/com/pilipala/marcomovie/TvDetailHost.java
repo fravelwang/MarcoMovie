@@ -1574,10 +1574,12 @@ final class TvDetailHost {
                 }
             }
         }
+        // 强制选分享线时，历史里记的旧线（比如废掉的夸克）不能把默认线拽回去。
+        WatchHistory.Entry lineBookmark = forceDefault ? null : bookmark;
         int[] sel =
                 initialSelection(
                         resolved,
-                        bookmark,
+                        lineBookmark,
                         a.prefs.getString(Prefs.PREFERRED_LINE, ""),
                         selection == null ? new EpisodeSelection() : selection,
                         a.prefs.getBoolean(Prefs.EPISODES_DESCENDING, false));
