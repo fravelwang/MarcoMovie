@@ -1426,13 +1426,17 @@ final class TvDetailHost {
         }
         if (pageUrl.isEmpty()) {
             // 不靠拦截器：域名表 + 数字 id 直接拼站点详情页（王二小系站点的固定路由）。
-            pageUrl = WexSiteConfig.firstHost(a, WexSiteConfig.slugOf(site.api))
-                    + "index.php/vod/detail/id/"
-                    + numericId(resolved.id)
-                    + ".html";
+            String host = WexSiteConfig.firstHost(a, WexSiteConfig.slugOf(site.api));
+            String id = resolved.id == null ? "" : resolved.id.trim();
+            if (!host.isEmpty() && id.startsWith("/index.php/")) {
+                // 有的站把整条路径当 id 给（虎斑），直接拼域名。
+                pageUrl = host + id.substring(1);
+            } else if (!host.isEmpty() && !numericId(id).isEmpty()) {
+                pageUrl = host + "index.php/vod/detail/id/" + numericId(id) + ".html";
+            } else {
+                pageUrl = "";
+            }
             matched = "wex";
-            if (WexSiteConfig.firstHost(a, WexSiteConfig.slugOf(site.api)).isEmpty()
-                    || numericId(resolved.id).isEmpty()) pageUrl = "";
         }
         if (pageUrl.isEmpty()) {
             AppLog.w("Detail", "page fallback: no page url site=" + key + " id=" + resolved.id);

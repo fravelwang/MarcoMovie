@@ -28,10 +28,13 @@ final class WexSiteConfig {
         JSONObject data = load(context);
         JSONArray hosts = data == null ? null : data.optJSONArray(key);
         if (hosts == null) return "";
+        String http = "";
         for (int i = 0; i < hosts.length(); i++) {
             String host = hosts.optString(i, "").trim();
             if (host.startsWith("https://")) return host.endsWith("/") ? host : host + "/";
+            if (http.isEmpty() && host.startsWith("http://")) http = host;
         }
+        if (!http.isEmpty()) return http.endsWith("/") ? http : http + "/";
         return "";
     }
 
