@@ -1404,18 +1404,6 @@ final class TvDetailHost {
         // 站点页里的正常分享（百度/UC）作为**追加**线路补进来，插件给的夸克线保留：
         // 夸克线能播就默认它，不能播（全是伪装后缀）才让补的线当默认。
         final boolean preferShareLine = !hasPlayableEpisode(resolved);
-        AppLog.w(
-                "Detail",
-                "page fallback check site="
-                        + key
-                        + " id="
-                        + resolved.id
-                        + " playable="
-                        + !preferShareLine
-                        + " trace="
-                        + !DetailPageTrace.forVideo(resolved.id).isEmpty()
-                        + "/"
-                        + !DetailPageTrace.latest().isEmpty());
         // 数字 id 在多个站之间会撞，w2x 系可以按 id 认；其它站点（如 95 站配置里的「花卷」）
         // 只认「这次详情刚抓过的那张页」，也就是 3 分钟内最近一条，避免把别站的同名 id 页面并进来。
         String pageUrl = key.startsWith("w2x_") ? DetailPageTrace.forVideo(resolved.id) : "";
