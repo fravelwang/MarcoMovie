@@ -35,8 +35,14 @@ final class MediaDetail {
      */
     boolean playable() {
         for (LineRef line : lines) {
-            if (line == null || line.episodes.isEmpty()) continue;
-            return true;
+            if (line == null || line.episodes == null) continue;
+            for (EpisodeRef episode : line.episodes) {
+                if (episode == null) continue;
+                String name = episode.name;
+                if (!NetdiskFileName.disguised(name)) {
+                    return true;
+                }
+            }
         }
         return false;
     }

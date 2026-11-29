@@ -1041,6 +1041,9 @@ final class TvDetailHost {
                                                 shareLines,
                                                 true),
                                 null);
+                        // 站点页上的正常分享（百度/UC）也追加进来，作为可手动选择的一条线；
+                        // 失败就保持现状，不影响已经绑好的夸克线。
+                        tryPageFallback(a, site, resolved, bm, ui, valid, null);
                         ui.setLoadingStatus("");
                         if (allAudio[0]) {
                             // 整部片只有音频/压缩包线路：先去候选池里找一个"有视频线"的来源（一次），
@@ -1380,6 +1383,14 @@ final class TvDetailHost {
      *
      * @return true 表示已经派发到后台，调用方先别继续走换源
      */
+    /** 影片 id 里的数字部分；拼站点页只要这个。 */
+    private static String numericId(String id) {
+        String value = id == null ? "" : id.trim();
+        int i = 0;
+        while (i < value.length() && Character.isDigit(value.charAt(i))) i++;
+        return value.substring(0, i);
+    }
+
     private static boolean tryPageFallback(
             MainActivity a,
             Cms.Site site,
@@ -1393,6 +1404,18 @@ final class TvDetailHost {
         // 站点页里的正常分享（百度/UC）作为**追加**线路补进来，插件给的夸克线保留：
         // 夸克线能播就默认它，不能播（全是伪装后缀）才让补的线当默认。
         final boolean preferShareLine = !hasPlayableEpisode(resolved);
+        AppLog.w(
+                "Detail",
+                "page fallback check site="
+                        + key
+                        + " id="
+                        + resolved.id
+                        + " playable="
+                        + !preferShareLine
+                        + " trace="
+                        + !DetailPageTrace.forVideo(resolved.id).isEmpty()
+                        + "/"
+                        + !DetailPageTrace.latest().isEmpty());
         // 数字 id 在多个站之间会撞，w2x 系可以按 id 认；其它站点（如 95 站配置里的「花卷」）
         // 只认「这次详情刚抓过的那张页」，也就是 3 分钟内最近一条，避免把别站的同名 id 页面并进来。
         String pageUrl = key.startsWith("w2x_") ? DetailPageTrace.forVideo(resolved.id) : "";
@@ -1400,6 +1423,16 @@ final class TvDetailHost {
         if (pageUrl.isEmpty()) {
             pageUrl = DetailPageTrace.latest();
             matched = "latest";
+        }
+        if (pageUrl.isEmpty()) {
+            // 不靠拦截器：域名表 + 数字 id 直接拼站点详情页（王二小系站点的固定路由）。
+            pageUrl = WexSiteConfig.firstHost(a, WexSiteConfig.slugOf(site.api))
+                    + "index.php/vod/detail/id/"
+                    + numericId(resolved.id)
+                    + ".html";
+            matched = "wex";
+            if (WexSiteConfig.firstHost(a, WexSiteConfig.slugOf(site.api)).isEmpty()
+                    || numericId(resolved.id).isEmpty()) pageUrl = "";
         }
         if (pageUrl.isEmpty()) {
             AppLog.w("Detail", "page fallback: no page url site=" + key + " id=" + resolved.id);
