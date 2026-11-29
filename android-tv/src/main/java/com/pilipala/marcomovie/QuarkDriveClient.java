@@ -228,6 +228,22 @@ final class QuarkDriveClient implements NetdiskDrive {
     }
 
     /**
+     * 把「伪装后缀」改回视频后缀。
+     *
+     * <p>这些站把视频改名成 {@code .iso}/{@code .mp3} 躲扫描，转存后要先改回 {@code .mkv}，
+     * {@code /file/v2/play} 才会出转码档；否则只能退到 {@code /file/download}，被 23018 挡住。
+     */
+    void rename(String fid, String name) throws IOException {
+        String id = fid == null ? "" : fid.trim();
+        String target = name == null ? "" : name.trim();
+        if (id.isEmpty() || target.isEmpty()) throw new IOException("改名参数为空");
+        JsonObject payload = new JsonObject();
+        payload.addProperty("fid", id);
+        payload.addProperty("file_name", target);
+        call("POST", BASE + "/file/rename?pr=ucpro&fr=pc", payload.toString());
+    }
+
+    /**
      * Playback URL for a video, preferring the transcode endpoint.
      *
      * <p>{@code /file/v2/play} works for every file we tried, including a 14.5 GB 4K original, and

@@ -59,6 +59,8 @@ final class NetdiskLineLabels {
      */
     static String episodeSuffix(Cms.Episode episode) {
         String name = episodeFileName(episode);
+        // 伪装后缀是视频，不加「音频/压缩包」标记；判定统一走 NetdiskFileName。
+        if (NetdiskFileName.disguised(name)) return "";
         String bare = trimTrailingDecoration(name);
         if (isArchiveName(name) || isArchiveName(bare)) return EPISODE_ARCHIVE_SUFFIX;
         if (isAudioName(name) || isAudioName(bare)) return EPISODE_AUDIO_SUFFIX;
@@ -95,6 +97,7 @@ final class NetdiskLineLabels {
      * download 回 23018，用户只会看到失败。
      */
     static boolean isNonVideoName(String fileName) {
+        if (NetdiskFileName.disguised(fileName)) return false;
         return isAudioName(fileName) || isArchiveName(fileName);
     }
 

@@ -762,6 +762,8 @@ final class QuarkShareResolver {
             return new PlayLink("", cookie);
         }
 
+        renameDisguised(client, candidates, hit.name);
+
         // Step 5 on whatever the task handed us.
         PlayLink link = playFirst(client, cookie, candidates, autoSwitch);
         if (!link.url.isEmpty()) return link;
@@ -795,6 +797,7 @@ final class QuarkShareResolver {
             }
         }
         if (!looked.isEmpty()) AppLog.w(TAG, "step4 own-drive hit: " + looked.get(0));
+        renameDisguised(client, looked, hit.name);
         return playFirst(client, cookie, looked, autoSwitch);
     }
 
@@ -806,6 +809,18 @@ final class QuarkShareResolver {
         PlayLink(String url, String cookie) {
             this.url = url;
             this.cookie = cookie;
+        }
+    }
+
+    /** 伪装后缀只在一个地方处理：转存副本改名后再去要播放地址。 */
+    private static void renameDisguised(QuarkDriveClient client, List<String> fids, String name) {
+        if (fids == null || fids.isEmpty() || !NetdiskFileName.disguised(name)) return;
+        String renamed = NetdiskFileName.playable(name);
+        try {
+            client.rename(fids.get(0), renamed);
+            AppLog.w(TAG, "step4 renamed " + name + " -> " + renamed);
+        } catch (IOException error) {
+            AppLog.w(TAG, "step4 rename failed: " + describe(error));
         }
     }
 

@@ -1390,9 +1390,10 @@ final class TvDetailHost {
             Runnable onNothing) {
         if (a == null || site == null || resolved == null) return false;
         String key = site.key == null ? "" : site.key;
-        if (!key.startsWith("w2x_")) return false;
         if (NetdiskLineLabels.hasVideoLine(resolved)) return false;
-        String pageUrl = DetailPageTrace.forVideo(resolved.id);
+        // 数字 id 在多个站之间会撞，w2x 系可以按 id 认；其它站点（如 95 站配置里的「花卷」）
+        // 只认「这次详情刚抓过的那张页」，也就是 3 分钟内最近一条，避免把别站的同名 id 页面并进来。
+        String pageUrl = key.startsWith("w2x_") ? DetailPageTrace.forVideo(resolved.id) : "";
         String matched = "id";
         if (pageUrl.isEmpty()) {
             pageUrl = DetailPageTrace.latest();

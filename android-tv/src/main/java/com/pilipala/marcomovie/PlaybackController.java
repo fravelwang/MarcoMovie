@@ -272,9 +272,17 @@ final class PlaybackController {
         // 用户自己点的线路：switchToNextLine 一定返回 false，这里补一句"没有自动换源"，免得他以为
         // 应用又擅自换了一家（2026-11-26 Boss 现场：选了百度分享，失败后被换到 UC 直接播）。
         final boolean userPicked = isUserPickedLine(a == null ? null : a.activeEpisode);
-        if (switchToNextLine(a, s, attributed)) return;
+        // 自动换源关着就一步都不跳：线路失败停在原地报错，等用户自己选。2026-11-29 Boss 现场：
+        // 开关是关的，夸克失败后仍被自动换到 UC。
+        final boolean autoSwitchOn =
+                a != null
+                        && a.prefs != null
+                        && a.prefs.getBoolean(
+                                Prefs.AUTO_SOURCE_SWITCH, Prefs.AUTO_SOURCE_SWITCH_DEFAULT);
+        if (autoSwitchOn && switchToNextLine(a, s, attributed)) return;
         String message =
-                attributed.text(userPicked ? withUserPickedHint(detail) : detail);
+                attributed.text(
+                        userPicked || !autoSwitchOn ? withUserPickedHint(detail) : detail);
         if (showOnDetail && a != null && (a.current == null || !a.current.player)) {
             TvDetailHost.showOwnFailure(a, detail);
         }
