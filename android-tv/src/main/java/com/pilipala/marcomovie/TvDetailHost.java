@@ -1459,6 +1459,27 @@ final class TvDetailHost {
     }
 
     /** 至少有一集不是伪装后缀、也不是音频/压缩包的集。 */
+    /** 这条线里至少有一集不是伪装后缀、也不是音频/压缩包。 */
+    private static boolean linePlayable(Cms.Line line) {
+        if (line == null || line.episodes == null) return false;
+        for (Cms.Episode episode : line.episodes) {
+            if (episode == null) continue;
+            if (NetdiskFileName.disguised(NetdiskLineLabels.episodeFileName(episode))) continue;
+            if (NetdiskLineLabels.isPlayableEpisode(episode)) return true;
+        }
+        return false;
+    }
+
+    private static void pruneUnplayableLines(Cms.Video video) {
+        if (video == null || video.lines == null) return;
+        boolean any = false;
+        for (Cms.Line line : video.lines) if (linePlayable(line)) { any = true; break; }
+        if (!any) return;
+        Iterator<Cms.Line> it = video.lines.iterator();
+        while (it.hasNext()) if (!linePlayable(it.next())) it.remove();
+    }
+
+    /** 这条线里至少有一集不是伪装后缀、也不是音频/压缩包。 */
     private static boolean hasPlayableEpisode(Cms.Video video) {
         if (video == null || video.lines == null) return false;
         for (Cms.Line line : video.lines) {
@@ -1550,6 +1571,9 @@ final class TvDetailHost {
         if (valid != null && !valid.get()) return;
         int index = NetdiskShareLines.append(resolved, shareLines);
         if (index < 0) return;
+        // 补进可播的分享线之后，把「一集都播不了」的线摘掉（比如全是 .iso/.mp3 伪装后缀的夸克线），
+        // 免得默认线或手动选集又落回它上面；至少留一条可播线才动。
+        if (forceDefault) pruneUnplayableLines(resolved);
         MainActivity.Screen screen = a.current;
         EpisodeSelection selection = screen == null ? null : screen.selection;
         Cms.Line shareLine = resolved.lines.get(index);
@@ -1574,8 +1598,22 @@ final class TvDetailHost {
                 }
             }
         }
-        // 强制选分享线时，历史里记的旧线（比如废掉的夸克）不能把默认线拽回去。
+        // 默认线按「第一集真能播」来挑：夸克线第 1 集是 .iso/.mp3 伪装文件时，别把它当默认，
+        // 直接落到百度分享那条线上；同一部片、同一个站，不算换源。
         WatchHistory.Entry lineBookmark = forceDefault ? null : bookmark;
+        if (selection != null && resolved.lines != null) {
+            for (int i = 0; i < resolved.lines.size(); i++) {
+                Cms.Line line = resolved.lines.get(i);
+                if (line == null || line.episodes == null || line.episodes.isEmpty()) continue;
+                Cms.Episode first = line.episodes.get(0);
+                if (first == null) continue;
+                if (NetdiskFileName.disguised(NetdiskLineLabels.episodeFileName(first))) continue;
+                if (!NetdiskLineLabels.isPlayableEpisode(first)) continue;
+                selection.select(line.name, 0, line.episodes.size());
+                lineBookmark = null;
+                break;
+            }
+        }
         int[] sel =
                 initialSelection(
                         resolved,
