@@ -383,7 +383,7 @@ final class CrashReportDialog {
                 a.text(
                         lanMode
                                 ? qrTargetUrl
-                                : "https://github.com/Pilipala9919/MarcoMovie/issues/new",
+                                : "https://github.com/fravelwang/MarcoMovie/issues/new",
                         11.5f,
                         MainActivity.WHITE);
         urlTv.setGravity(Gravity.CENTER);

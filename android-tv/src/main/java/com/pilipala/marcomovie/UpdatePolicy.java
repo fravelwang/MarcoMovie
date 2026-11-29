@@ -7,14 +7,19 @@ import java.net.URI;
 /** Public update metadata policy, also tested without Android. */
 final class UpdatePolicy {
     static final long MAX_APK = 128L * 1024 * 1024;
+    /** 更新元数据只从本仓库的 {@code updates/} 读取，不再查询原作者的中转站。 */
     static final String FEED =
-            "https://raw.githubusercontent.com/Pilipala9919/mtv/main/movie/updates/";
-    static final String MIRROR = "https://marcotv.wlj9919.top/movie/";
+            "https://raw.githubusercontent.com/fravelwang/MarcoMovie/main/updates/";
+    /** 发行包只从本仓库的 Releases 下载。 */
+    static final String RELEASES =
+            "https://github.com/fravelwang/MarcoMovie/releases/download/";
+    /** Releases 归属的本仓库路径，供元数据与 Issue 链接复用。 */
+    static final String REPO_PATH = "/fravelwang/MarcoMovie";
 
     static String[] feeds(String channel) {
         if (!"stable".equals(channel) && !"preview".equals(channel))
             throw new IllegalArgumentException("channel");
-        return new String[] {MIRROR + "updates/" + channel + ".json", FEED + channel + ".json"};
+        return new String[] {FEED + channel + ".json"};
     }
 
     static String platform(boolean mobile) {
@@ -28,11 +33,10 @@ final class UpdatePolicy {
     }
 
     static String[] feeds(String channel, boolean mobile) {
-        String[] legacy = feeds(channel);
+        if (!"stable".equals(channel) && !"preview".equals(channel))
+            throw new IllegalArgumentException("channel");
         String name = platform(mobile) + ("preview".equals(channel) ? "-preview" : "");
-        return new String[] {
-            MIRROR + "updates/" + name + ".json", FEED + name + ".json", legacy[0], legacy[1]
-        };
+        return new String[] {FEED + name + ".json"};
     }
 
     static boolean editionUrl(String url, String version, boolean mobile) {
@@ -41,7 +45,6 @@ final class UpdatePolicy {
         String legacy = "MarcoMovie-" + version + (mobile ? "-mobile.apk" : "-preview.apk");
         String named = "MarcoMovie-" + version + "-" + platform + ".apk";
         for (String file : new String[] {named, legacy}) {
-            if (url.equals(MIRROR + file)) return true;
             for (String tag :
                     new String[] {
                         "v" + version + "-preview",
@@ -49,11 +52,7 @@ final class UpdatePolicy {
                         platform + "-v" + version,
                         platform + "-v" + version + "-preview"
                     }) {
-                if (url.equals(
-                        "https://github.com/Pilipala9919/MarcoMovie/releases/download/"
-                                + tag
-                                + "/"
-                                + file)) return true;
+                if (url.equals(RELEASES + tag + "/" + file)) return true;
             }
         }
         return false;
@@ -66,17 +65,14 @@ final class UpdatePolicy {
         String file = primary.substring(primary.lastIndexOf('/') + 1);
         if (github == null || github.isEmpty()) {
             if (primary.startsWith("https://github.com/")) github = primary;
-            else if (file.equals("MarcoMovie-" + version + "-" + platform(mobile) + ".apk"))
-                throw new IllegalArgumentException("Missing release download URL");
-            else github = downloads(version, mobile)[1];
+            else throw new IllegalArgumentException("Missing release download URL");
         }
         if (!github.startsWith("https://github.com/")
                 || !editionUrl(github, version, mobile)
                 || !github.endsWith("/" + file)
                 || (primary.startsWith("https://github.com/") && !primary.equals(github)))
             throw new IllegalArgumentException("Invalid release download URL");
-        String mirror = MIRROR + file;
-        return new String[] {mirror, github};
+        return new String[] {github};
     }
 
     static String[] downloads(String version) {
@@ -88,13 +84,7 @@ final class UpdatePolicy {
                 || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-zA-Z0-9.]+)?")
                 || version.length() > 48) throw new IllegalArgumentException("version");
         String file = "MarcoMovie-" + version + (mobile ? "-mobile.apk" : "-preview.apk");
-        return new String[] {
-            MIRROR + file,
-            "https://github.com/Pilipala9919/MarcoMovie/releases/download/v"
-                    + version
-                    + "-preview/"
-                    + file
-        };
+        return new String[] {RELEASES + "v" + version + "/" + file};
     }
 
     static boolean apkUrl(String value) {
@@ -105,15 +95,9 @@ final class UpdatePolicy {
                     && u.getPort() == -1
                     && u.getQuery() == null
                     && u.getFragment() == null
-                    && (("github.com".equals(u.getHost())
-                                    && u.getPath()
-                                            .startsWith(
-                                                    "/Pilipala9919/MarcoMovie/releases/download/")
-                                    && u.getPath().endsWith(".apk"))
-                            || ("marcotv.wlj9919.top".equals(u.getHost())
-                                    && u.getPath()
-                                            .matches(
-                                                    "/movie/MarcoMovie-[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-zA-Z0-9.]+)*\\.apk")))
+                    && "github.com".equals(u.getHost())
+                    && u.getPath().startsWith(REPO_PATH + "/releases/download/")
+                    && u.getPath().endsWith(".apk")
                     && !u.getPath().contains("..")
                     && u.getRawPath().equals(u.getPath());
         } catch (Exception e) {
@@ -128,8 +112,7 @@ final class UpdatePolicy {
             return "https".equals(u.getScheme())
                     && u.getUserInfo() == null
                     && u.getPort() == -1
-                    && ("marcotv.wlj9919.top".equals(h)
-                            || "raw.githubusercontent.com".equals(h)
+                    && ("raw.githubusercontent.com".equals(h)
                             || "github.com".equals(h)
                             || "release-assets.githubusercontent.com".equals(h)
                             || "objects.githubusercontent.com".equals(h));

@@ -36,10 +36,9 @@ public final class UpdateEditionChecks {
                 .put("minSdk", 23)
                 .put("size", 100)
                 .put("sha256", new String(new char[64]).replace('\0', 'a'))
-                .put("url", UpdatePolicy.MIRROR + name)
                 .put(
-                        "githubUrl",
-                        "https://github.com/Pilipala9919/MarcoMovie/releases/download/"
+                        "url",
+                        "https://github.com/fravelwang/MarcoMovie/releases/download/"
                                 + platform
                                 + "-v"
                                 + version
@@ -54,45 +53,31 @@ public final class UpdateEditionChecks {
             String platform = UpdatePolicy.platform(mobile);
             for (String channel : new String[] {"stable", "preview"}) {
                 String[] feeds = UpdatePolicy.feeds(channel, mobile);
-                check(feeds[0].contains("/" + platform), "own mirror feed first");
-                check(feeds[1].contains("/" + platform), "own raw feed second");
-                check(
-                        feeds[2].equals(UpdatePolicy.feeds(channel)[0]),
-                        "legacy transition fallback");
+                check(feeds.length == 1, "single own feed");
+                check(feeds[0].contains("/" + platform), "feed names platform");
             }
             JSONObject own = feed(mobile, "0.5.7", 57);
             UpdateRelease release = new UpdateRelease(own, "stable", mobile);
             check(release.code == 57 && release.version.equals("0.5.7"), "own version");
             check(
-                    release.downloads[1].contains("/" + platform + "-v0.5.7/"),
+                    release.downloads[0].contains("/" + platform + "-v0.5.7/"),
                     "actual release tag retained");
             rejects("opposite edition metadata", () -> new UpdateRelease(own, "stable", !mobile));
             JSONObject mislabeled = feed(!mobile, "0.5.7", 57).put("platform", platform);
             rejects(
                     "opposite APK despite feed label",
                     () -> new UpdateRelease(mislabeled, "stable", mobile));
-            own.put(
-                    "githubUrl",
-                    own.getString("githubUrl")
-                            .replace(platform + "-v", UpdatePolicy.platform(!mobile) + "-v"));
-            rejects("cross edition fallback tag", () -> new UpdateRelease(own, "stable", mobile));
             JSONObject preview = feed(mobile, "0.5.8", 58).put("prerelease", true);
             rejects("stable rejects preview", () -> new UpdateRelease(preview, "stable", mobile));
             check(
                     new UpdateRelease(preview, "preview", mobile).preview,
                     "preview channel accepts preview");
-            JSONObject github = feed(mobile, "0.5.7", 57);
-            github.put("url", github.getString("githubUrl"));
-            UpdateRelease mirrorFirst = new UpdateRelease(github, "stable", mobile);
+            JSONObject direct = feed(mobile, "0.5.7", 57);
+            UpdateRelease single = new UpdateRelease(direct, "stable", mobile);
             check(
-                    mirrorFirst.downloads[0].startsWith(UpdatePolicy.MIRROR)
-                            && mirrorFirst.downloads[1].equals(github.getString("githubUrl")),
-                    "mirror prioritized first with GitHub fallback");
-            JSONObject missingTag = feed(mobile, "0.5.7", 57);
-            missingTag.remove("githubUrl");
-            rejects(
-                    "never invent canonical release tag",
-                    () -> new UpdateRelease(missingTag, "stable", mobile));
+                    single.downloads.length == 1
+                            && single.downloads[0].equals(direct.getString("url")),
+                    "GitHub release is the only download");
         }
         JSONObject legacy = feed(false, "0.5.0", 50);
         legacy.remove("platform");

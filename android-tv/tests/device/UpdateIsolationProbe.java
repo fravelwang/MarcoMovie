@@ -74,10 +74,9 @@ public final class UpdateIsolationProbe extends Instrumentation {
                 .put("minSdk", 23)
                 .put("size", file.length())
                 .put("sha256", UpdateManager.sha(file))
-                .put("url", UpdatePolicy.MIRROR + name)
                 .put(
-                        "githubUrl",
-                        "https://github.com/Pilipala9919/MarcoMovie/releases/download/"
+                        "url",
+                        "https://github.com/fravelwang/MarcoMovie/releases/download/"
                                 + platform
                                 + "-v"
                                 + version
@@ -190,23 +189,21 @@ public final class UpdateIsolationProbe extends Instrumentation {
                             null,
                             (url, offset) -> {
                                 requests.add(url);
-                                return response(url, requests.size() == 1 ? otherFeed : ownFeed);
+                                return response(url, ownFeed);
                             });
             fallback.check(true);
             idle(fallback);
             check(
-                    "wrong_mirror_falls_back_to_own_feed",
+                    "own_feed_used",
                     fallback.available != null
                             && fallback.available.url.equals(ownFeed.getString("url")));
             String[] urls = UpdatePolicy.feeds("stable", mobile);
             check(
                     "edition_feed_order",
-                    requests.size() == 2
-                            && requests.get(0).equals(urls[0])
-                            && requests.get(1).equals(urls[1]));
+                    requests.size() == 1 && requests.get(0).equals(urls[0]));
             check(
                     "actual_release_tag_retained",
-                    fallback.available.downloads[1].equals(ownFeed.getString("githubUrl")));
+                    fallback.available.downloads[0].equals(ownFeed.getString("url")));
             UpdateManager foreign =
                     manager("foreign", null, (url, offset) -> response(url, otherFeed));
             foreign.check(true);
@@ -229,19 +226,15 @@ public final class UpdateIsolationProbe extends Instrumentation {
                             ownFeed,
                             (url, offset) -> {
                                 downloads.add(url);
-                                if (url.startsWith(UpdatePolicy.MIRROR))
-                                    throw new java.io.IOException("Owned mirror failure fixture");
                                 return response(url, apkBytes);
                             });
             downloader.download();
             idle(downloader);
             check("downloaded_own_apk_ready", downloader.ready());
             check(
-                    "download_retry_stays_on_own_release",
-                    downloads.size() == 3
-                            && downloads.get(0).equals(ownFeed.getString("url"))
-                            && downloads.get(1).equals(ownFeed.getString("url"))
-                            && downloads.get(2).equals(ownFeed.getString("githubUrl")));
+                    "download_stays_on_own_release",
+                    downloads.size() == 1
+                            && downloads.get(0).equals(ownFeed.getString("url")));
             check(
                     "downloaded_apk_exact_hash",
                     UpdateManager.sha(downloader.apk()).equals(ownFeed.getString("sha256")));

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "platform": "android-tv",
+  "versionName": "0.6.3",
+  "versionCode": 100,
+  "minSdk": 23,
+  "size": 57505990,
+  "sha256": "42329ec56acc453c922ff2b8a8d591850caa5858bd515d82d7b5f1e13bc78831",
+  "url": "https://github.com/fravelwang/MarcoMovie/releases/download/v0.6.3/MarcoMovie-0.6.3-android-tv.apk",
+  "prerelease": false,
+  "notes": "# 0.6.3\n\n- 更新检查与安装包下载改从本仓库发布页读取，不再连接原作者的中转站。\n- 崩溃日志只留在本机，手动提交改到本仓库的 Issue。\n- 插件宿主补齐 net/local；站点页补出的线路按影视仓的叫法显示为「百度原画」。\n"
+}

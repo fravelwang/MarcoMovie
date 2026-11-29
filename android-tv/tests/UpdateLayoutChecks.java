@@ -15,12 +15,10 @@ public final class UpdateLayoutChecks {
     public static void main(String[] args) throws Exception {
         String hash = new String(new char[64]).replace('\0', 'a');
         String[] urls = UpdatePolicy.downloads("0.4.12");
+        check(urls.length == 1, "single GitHub download");
         check(
-                urls[0].equals("https://marcotv.wlj9919.top/movie/MarcoMovie-0.4.12-preview.apk"),
-                "mirror path");
-        check(
-                urls[1].equals(
-                        "https://github.com/Pilipala9919/MarcoMovie/releases/download/v0.4.12-preview/MarcoMovie-0.4.12-preview.apk"),
+                urls[0].equals(
+                        "https://github.com/fravelwang/MarcoMovie/releases/download/v0.4.12/MarcoMovie-0.4.12-preview.apk"),
                 "official path");
         String[] mobileUrls = UpdatePolicy.downloads("0.4.12", true);
         for (String url : mobileUrls) {
@@ -51,17 +49,18 @@ public final class UpdateLayoutChecks {
                     urls[0].replace("https:", "http:"),
                     urls[0] + "?q=1",
                     urls[0] + "#fragment",
-                    urls[0].replace(".top/", ".top.evil/"),
-                    urls[0].replace("/movie/", "/../movie/"),
-                    urls[0].replace("/movie/", "/%6dovie/"),
-                    urls[1].replace("Pilipala9919", "other"),
-                    urls[1].replace("github.com", "name@github.com"),
-                    urls[1].replace("github.com", "github.com:443")
+                    urls[0].replace("github.com", "github.com.evil"),
+                    urls[0].replace("/releases/", "/../releases/"),
+                    urls[0].replace("/releases/", "/%2e%2e/releases/"),
+                    urls[0].replace("fravelwang", "other"),
+                    urls[0].replace("github.com", "name@github.com"),
+                    urls[0].replace("github.com", "github.com:443"),
+                    "https://marcotv.wlj9919.top/movie/MarcoMovie-0.4.12-preview.apk"
                 }) bad(url);
         check(
-                UpdatePolicy.feeds("preview")[1].equals(
-                        "https://raw.githubusercontent.com/Pilipala9919/mtv/main/movie/updates/preview.json"),
-                "feed fallback");
+                UpdatePolicy.feeds("preview")[0].equals(
+                        "https://raw.githubusercontent.com/fravelwang/MarcoMovie/main/updates/preview.json"),
+                "feed from own repository");
         check(
                 UpdatePolicy.transferUrl(
                         "https://release-assets.githubusercontent.com/test?token=sample"),

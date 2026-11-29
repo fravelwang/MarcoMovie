@@ -34,10 +34,11 @@ import org.json.JSONObject;
  * {@link Api30ExitReasonHelper}.
  */
 final class CrashReportStore {
-    static final String GITHUB_REPO = "Pilipala9919/MarcoMovie";
-    static final String RELAY_ENDPOINT = "https://marcotv.wlj9919.top/movie/api/crash-report";
+    static final String GITHUB_REPO = "fravelwang/MarcoMovie";
+    /** 不再转发到原作者的中转站；留空时只保留本地记录与手动 GitHub Issue。 */
+    static final String RELAY_ENDPOINT = "";
     static final String GITHUB_ISSUES_NEW_URL =
-            "https://github.com/Pilipala9919/MarcoMovie/issues/new";
+            "https://github.com/fravelwang/MarcoMovie/issues/new";
 
     static final String DIR_NAME = "crash_reports";
     static final int MAX_REPORTS = 5;

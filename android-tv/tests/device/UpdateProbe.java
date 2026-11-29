@@ -222,13 +222,9 @@ public final class UpdateProbe extends Instrumentation {
                             (address, offset) -> {
                                 if (address.endsWith(".json")) {
                                     feedCalls[0]++;
-                                    if (feedCalls[0] == 1)
-                                        throw new IOException("mirror fixture unavailable");
                                     return new Response(address, feed, 200, null);
                                 }
                                 apkCalls[0]++;
-                                if (address.startsWith(UpdatePolicy.MIRROR))
-                                    throw new IOException("mirror fixture unavailable");
                                 resumed[0] = offset;
                                 return new Response(
                                         address,
@@ -246,15 +242,15 @@ public final class UpdateProbe extends Instrumentation {
             manager.check(true);
             idle();
             check(
-                    "feed_fallback_finds_update",
-                    feedCalls[0] == 2
+                    "own_feed_finds_update",
+                    feedCalls[0] == 1
                             && manager.available != null
                             && manager.available.code == nextCode);
             write(new File(manager.folder(), "release.part"), Arrays.copyOf(payload, 100));
             prefs.edit().putString("partial_sha", release.sha).commit();
             manager.download();
             idle();
-            check("apk_fallback_and_range_resume", apkCalls[0] >= 3 && resumed[0] == 100);
+            check("apk_range_resume", apkCalls[0] >= 1 && resumed[0] == 100);
             check(
                     "download_verified_and_ready",
                     manager.ready() && UpdateManager.sha(manager.apk()).equals(release.sha));

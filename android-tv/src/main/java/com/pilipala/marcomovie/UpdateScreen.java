@@ -467,7 +467,7 @@ final class UpdateScreen {
         a.gap(a.body, 14);
         TextView footer =
                 a.text(
-                        "各平台版本独立推进。检查更新与下载安装包均优先连接镜像站（marcotv.wlj9919.top），不可用时自动无缝回退至 GitHub 官方源。安装前自动核验 SHA-256 摘要与开发者签名。",
+                        "各平台版本独立推进。检查更新与下载安装包只连接本仓库的 GitHub 发布源。安装前自动核验 SHA-256 摘要与开发者签名。",
                         12f,
                         MainActivity.MUTED);
         footer.setPadding(a.dp(6), 0, a.dp(6), a.dp(16));
