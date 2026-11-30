@@ -694,14 +694,52 @@ final class SourceLedger {
         if (ordered == null || ordered.isEmpty()) return Sources.EMPTY;
         // 「记住能播的站」: the site this title last really played from wins over the netdisk order.
         ordered = lastPlayedFirst(a.sourceLedger.lastPlayedSite(video), ordered);
-        Cms.Site primary = ordered.get(0);
         Map<String, Cms.Video> listings = new LinkedHashMap<>();
         for (Cms.Site site : ordered) {
             if (site == null || site.key == null) continue;
             Cms.Video listing = a.sourceLedger.videoAt(video, site.key);
             if (listing != null) listings.put(site.key, listing);
         }
-        return new Sources(ordered, primary, listings.get(primary.key), listings);
+        // 搜索页有时把一个站返回的 folder/action 卡当成这部剧的 listing（例如盘库的 pk: 目录卡）。
+        // 那张卡点开是「第 1 页 · 这一页没有影片」，不是详情页；默认站要跳过这种非详情 listing，
+        // 换下一个有真实详情 id 的站。全部都不可用时才回落到第一站，保留原来的兜底行为。
+        Cms.Site primary = null;
+        Cms.Video primaryListing = null;
+        for (Cms.Site site : ordered) {
+            Cms.Video listing = site == null ? null : listings.get(site.key);
+            if (!isDetailListing(listing)) continue;
+            primary = site;
+            primaryListing = listing;
+            break;
+        }
+        if (primary == null) {
+            primary = ordered.get(0);
+            primaryListing = listings.get(primary.key);
+        } else if (!primary.key.equals(ordered.get(0).key)) {
+            Cms.Video skipped = listings.get(ordered.get(0).key);
+            AppLog.w(
+                    "SourceLedger",
+                    "skip non-detail primary site="
+                            + ordered.get(0).key
+                            + " tag="
+                            + (skipped == null ? "" : skipped.tag)
+                            + " id="
+                            + (skipped == null ? "" : skipped.id));
+        }
+        return new Sources(ordered, primary, primaryListing, listings);
+    }
+
+    /**
+     * 「点开能进详情页」的 listing：folder/action/msearch 卡是去下一层目录或执行动作的，
+     * 不是详情坐标。搜索页合并出来的默认站必须跳过它们。
+     */
+    private static boolean isDetailListing(Cms.Video listing) {
+        if (listing == null) return false;
+        String tag = listing.tag == null ? "" : listing.tag.trim();
+        if ("folder".equalsIgnoreCase(tag) || "action".equalsIgnoreCase(tag)) return false;
+        if (listing.action != null && !listing.action.trim().isEmpty()) return false;
+        String id = listing.id == null ? "" : listing.id.trim();
+        return !id.startsWith("msearch:");
     }
 
     /**
@@ -746,15 +784,25 @@ final class SourceLedger {
         Cms.Video primaryListing = ledger.defaultListing;
         if (primary == null
                 || primaryListing == null
-                || !listings.containsKey(primary.key)) {
+                || !listings.containsKey(primary.key)
+                || !isDetailListing(primaryListing)) {
             primary = null;
             primaryListing = null;
             for (Cms.Site site : sites) {
                 Cms.Video listing = listings.get(site.key);
-                if (listing == null) continue;
+                if (!isDetailListing(listing)) continue;
                 primary = site;
                 primaryListing = listing;
                 break;
+            }
+            if (primary == null) {
+                for (Cms.Site site : sites) {
+                    Cms.Video listing = listings.get(site.key);
+                    if (listing == null) continue;
+                    primary = site;
+                    primaryListing = listing;
+                    break;
+                }
             }
         }
         return new Sources(sites, primary, primaryListing, listings);

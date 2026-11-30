@@ -2095,9 +2095,12 @@ retryCoordinator.setWarmer(site -> SourceController.engine(a, site, context));
                 view -> {
                     if (!current()) return;
                     saveHistory(query);
-                    if (explicitSite) {
+                    if (explicitSite
+                            && !ListingRoute.isRedirect(video.tag, video.action, video.id)) {
                         // The user filtered the results to one source: opening that source is an
-                        // explicit choice, so it keeps the site from the card.
+                        // explicit choice, so it keeps the site from the card. A folder/action
+                        // listing is not a detail page; send it through the title resolver so it
+                        // cannot land on an empty "第 1 页".
                         a.openListing(site, video);
                         return;
                     }

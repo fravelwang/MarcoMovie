@@ -872,6 +872,22 @@ public final class MainActivity extends Activity {
                             + (resolved.defaultSite == null ? "-" : resolved.defaultSite.key));
         }
         if (openSite != null && openListingVideo != null) {
+            if (ListingRoute.isRedirect(
+                    openListingVideo.tag, openListingVideo.action, openListingVideo.id)) {
+                // 这个站的 "listing" 其实是目录/动作卡（例如盘库的 pk: 目录卡）。按搜索卡点开
+                // 不能把它当详情页，否则只会得到「第 1 页 · 这一页没有影片」。改走推荐匹配页，
+                // 用同名标题去问其余来源；SourceLedger.resolve 已经优先挑详情 listing。
+                AppLog.w(
+                        "MainActivity",
+                        "openTitle redirect listing site="
+                                + openSite.key
+                                + " tag="
+                                + openListingVideo.tag
+                                + " id="
+                                + openListingVideo.id);
+                TvDetailHost.openCurated(this, video);
+                return;
+            }
             if (TvCuratedHome.isCuratedVideo(video)) {
                 // A catalog title opened through a site: if that site cannot produce the detail,
                 // fall back to the matching page rather than a dead end.
