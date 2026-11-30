@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -70,6 +71,15 @@ final class AliShareProvider implements NetdiskShareProvider {
     private static final int MAX_REQUESTS = 500;
     /** 单个目录最多翻几页（一页 100 条）。 */
     private static final int MAX_PAGES = 100;
+
+    /** 单页最多尝试几次（含首次）。2026-11-30 实测：大分享里偶发一页超时，不重试会少收整棵子树。 */
+    private static final int MAX_LIST_ATTEMPTS = 3;
+
+    /** 重试退避基数：第 1 次失败等 250ms，第 2 次等 500ms。 */
+    private static final long RETRY_BASE_MS = 250L;
+
+    /** 限速的退避要更长：网关让「稍后再试」时 250ms 往往还不够。 */
+    private static final long RATE_LIMIT_BASE_MS = 800L;
     /**
      * 两次列目录之间的最小间隔。2026-11-26 在真实公开分享上实测：一次性递归几十个目录会被网关回
      * {@code BlockException rule:TooManyRequests}（换个时间点再跑就好了，说明是限速不是协议错）。
@@ -167,7 +177,9 @@ final class AliShareProvider implements NetdiskShareProvider {
                         + " files="
                         + files.size()
                         + " requests="
-                        + walk.requests);
+                        + walk.requests
+                        + " failed="
+                        + walk.failed);
         return Collections.singletonList(line);
     }
 
@@ -187,6 +199,71 @@ final class AliShareProvider implements NetdiskShareProvider {
     }
 
     /**
+     * 一页目录，带退避重试。只重试「可能自己会好的」错误（超时、连接重置、限速、5xx）；分享失效 /
+     * 提取码 / 登录错误立即抛出，免得对同一个无效分享连打三次。
+     */
+    private static JsonObject listPageWithRetry(
+            String shareId, String token, String folderId, String marker, Walk walk)
+            throws IOException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= MAX_LIST_ATTEMPTS; attempt++) {
+            if (walk.requests >= MAX_REQUESTS) throw new IOException("阿里分享遍历达到请求上限");
+            if (walk.requests > 0) pauseBetweenRequests();
+            walk.requests++;
+            try {
+                return listPage(shareId, token, folderId, marker);
+            } catch (IOException error) {
+                last = error;
+                String message = NetdiskShareHttp.describe(error);
+                if (attempt >= MAX_LIST_ATTEMPTS || !retryable(message)) throw error;
+                AppLog.w(
+                        TAG,
+                        "provider=ali list retry folder="
+                                + folderId
+                                + " attempt="
+                                + attempt
+                                + " err="
+                                + message);
+                sleepQuietly(
+                        rateLimited(message)
+                                ? RATE_LIMIT_BASE_MS * attempt
+                                : RETRY_BASE_MS * attempt);
+            }
+        }
+        throw last == null ? new IOException("阿里分享列目录失败") : last;
+    }
+
+    /** 这个错误值不值得再打一次。 */
+    private static boolean retryable(String message) {
+        String lower = NetdiskShareHttp.text(message).toLowerCase(Locale.ROOT);
+        return rateLimited(lower)
+                || lower.contains("timed out")
+                || lower.contains("timeout")
+                || lower.contains("connection reset")
+                || lower.contains("connection refused")
+                || lower.contains("http 5");
+    }
+
+    /** 限速（英文 code 或 {@code refusalFor} 翻成中文后的「请求过于频繁」）。 */
+    private static boolean rateLimited(String message) {
+        String lower = NetdiskShareHttp.text(message).toLowerCase(Locale.ROOT);
+        return lower.contains("too many requests")
+                || lower.contains("toomanyrequests")
+                || lower.contains("blockexception")
+                || lower.contains("请求过于频繁")
+                || lower.contains("稍后再试");
+    }
+
+    private static void sleepQuietly(long millis) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("阿里分享遍历被中断", interrupted);
+        }
+    }
+
+    /**
      * 收一层目录，收完再钻子目录（先收完这一层，页面分页与递归不会交错）。三条上限任一触发就停：
      * 层数、请求数、累计文件数。
      */
@@ -200,12 +277,26 @@ final class AliShareProvider implements NetdiskShareProvider {
         Set<String> seenMarkers = new HashSet<>();
         for (int page = 0; page < MAX_PAGES; page++) {
             if (walk.requests >= MAX_REQUESTS || walk.files.size() >= MAX_FILES) break;
-            if (walk.requests > 0) pauseBetweenRequests();
-            walk.requests++;
-            JsonObject body = listPage(shareId, token, folderId, marker);
+            JsonObject body;
+            try {
+                body = listPageWithRetry(shareId, token, folderId, marker, walk);
+            } catch (IOException error) {
+                // 单个目录（或其中一页）失败不再让整棵遍历停住：记下来、跳过这一页，继续同一层的
+                // 兄弟目录。2026-11-30 实测同一分享两次分别只收到 4 集 / 7 集，第三次才是完整 15 集，
+                // 原因就是一页超时把后面的目录全带走了。
+                walk.failed++;
+                AppLog.w(
+                        TAG,
+                        "provider=ali skip folder="
+                                + (prefix.isEmpty() ? folderId : prefix)
+                                + " err="
+                                + NetdiskShareHttp.describe(error));
+                break;
+            }
             JsonElement items = body.get("items");
             if (items == null || !items.isJsonArray()) {
                 AppLog.w(TAG, "provider=ali list answered without items, folder=" + folderId);
+                walk.failed++;
                 break;
             }
             JsonArray rows = items.getAsJsonArray();
@@ -287,6 +378,8 @@ final class AliShareProvider implements NetdiskShareProvider {
     /** 一次遍历的状态（请求数 + 已收文件）。 */
     private static final class Walk {
         int requests;
+        /** 重试后仍失败的目录/页数；大于 0 说明这次线路可能不全。 */
+        int failed;
         final List<FilePlan> files = new ArrayList<>();
     }
 }
