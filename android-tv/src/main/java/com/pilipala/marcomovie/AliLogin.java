@@ -2,6 +2,7 @@ package com.pilipala.marcomovie;
 
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -55,6 +56,9 @@ final class AliLogin {
     /** 刷新 access_token 的唯一入口（与 Flutter 端同一个）。 */
     private static final String TOKEN_URL = "https://auth.aliyundrive.com/v2/account/token";
 
+    /** 列账号下所有 drive：用来找「资源库」等默认盘以外的盘（2026-11-30 盒子账号有 6 个）。 */
+    private static final String DRIVE_LIST_URL = "https://api.aliyundrive.com/v2/drive/list";
+
     private static final String UA = "Mozilla/5.0";
     private static final String REFERER = "https://www.aliyundrive.com/";
 
@@ -75,7 +79,7 @@ final class AliLogin {
     static final String LOGIN_REQUIRED = "需要登录阿里云盘";
 
     /** 有凭据但服务端不认（过期/被撤销/账号切换）。 */
-    static final String LOGIN_EXPIRED = "阿里云盘登录已失效，请在网盘中心重新粘贴 refresh_token";
+    static final String LOGIN_EXPIRED = "阿里云盘登录已失效，请在网盘中心重新登录";
 
     /** 刷新的串行锁：两条播放同时刷新会各拿一份轮换后的 refresh_token，后写的把先写的作废。 */
     private static final Object LOCK = new Object();
@@ -207,17 +211,121 @@ final class AliLogin {
         if (credential == null) throw new IOException(LOGIN_REQUIRED);
         synchronized (LOCK) {
             long now = System.currentTimeMillis();
+            Session session;
             if (cached != null
                     && cached.refreshToken.equals(credential.refreshToken)
                     && cached.expiresAt > now + 60 * 1000L) {
-                return cached;
+                session = cached;
+            } else {
+                // 等锁期间可能被另一条播放刷新过：重读一次文件，别拿旧凭据再刷一次（会作废轮换值）。
+                Credential current = loadSaved();
+                if (current == null || !current.refreshToken.equals(credential.refreshToken)) {
+                    throw new IOException(LOGIN_EXPIRED);
+                }
+                // 登录时/上次刷新留下的 access_token 还有效就直接用。之前这里无条件刷新，既多打一次
+                // auth 接口，也让「auth 域名一时连不上」把本来能用的会话变成登录失败（2026-11-30 盒子实测）。
+                if (!current.accessToken.isEmpty()
+                        && !current.driveId.isEmpty()
+                        && current.expiresAt > now + 60 * 1000L) {
+                    session =
+                            new Session(
+                                    current.accessToken,
+                                    current.driveId,
+                                    current.accountId,
+                                    "",
+                                    current.expiresAt,
+                                    current.refreshToken);
+                } else {
+                    session = refresh(current);
+                }
+                session = withVisibleDrive(session);
+                cached = session;
             }
-            // 等锁期间可能被另一条播放刷新过：重读一次文件，别拿旧凭据再刷一次（会作废轮换值）。
-            Credential current = loadSaved();
-            if (current == null || !current.refreshToken.equals(credential.refreshToken)) {
-                throw new IOException(LOGIN_EXPIRED);
+            return session;
+        }
+    }
+
+    /**
+     * 校正「要列哪个盘」。阿里账号下不止一个 drive：默认盘可能是 {@code category=backup} 的空盘，
+     * 用户真正的「文件」在 {@code category=resource} 的资源盘里（2026-11-30 盒子账号：
+     * backup `90248437` 0 项，resource `788864763` 24GB，里面有「来自分享」目录）。
+     *
+     * <p>规则：当前盘已有内容就不动；当前盘是空盘时，在「Default / resource」里选已用空间最大的那个。
+     * 只换盘、不动 token；换盘结果写回 {@code ali.json}，下次直接命中。
+     */
+    private static Session withVisibleDrive(Session session) {
+        if (session == null || session.accountId.isEmpty()) return session;
+        try {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("owner", session.accountId);
+            JsonObject body = AliShareResolver.post(DRIVE_LIST_URL, payload, session.headers());
+            JsonElement items = body.get("items");
+            if (items == null || !items.isJsonArray()) return session;
+            JsonArray rows = items.getAsJsonArray();
+            String bestId = "";
+            long bestUsed = 0;
+            boolean bestResource = false;
+            long currentUsed = 0;
+            boolean currentFound = false;
+            for (JsonElement item : rows) {
+                if (item == null || !item.isJsonObject()) continue;
+                JsonObject row = item.getAsJsonObject();
+                String id = NetdiskShareHttp.optString(row, "drive_id").trim();
+                if (id.isEmpty()) continue;
+                String name = NetdiskShareHttp.optString(row, "drive_name").trim();
+                String category = NetdiskShareHttp.optString(row, "category").trim();
+                long used = NetdiskShareHttp.optLong(row, "used_size", 0L);
+                if (id.equals(session.driveId)) {
+                    currentFound = true;
+                    currentUsed = used;
+                }
+                boolean resource = "resource".equals(category) || "resource".equals(name);
+                boolean visible = "Default".equals(name) || resource;
+                if (!visible) continue;
+                if (used > bestUsed || (used == bestUsed && resource && !bestResource)) {
+                    bestId = id;
+                    bestUsed = used;
+                    bestResource = resource;
+                }
             }
-            return refresh(current);
+            if (currentFound && currentUsed > 0) return session;
+            if (bestId.isEmpty() || bestUsed <= 0 || bestId.equals(session.driveId)) return session;
+            Session updated =
+                    new Session(
+                            session.accessToken,
+                            bestId,
+                            session.accountId,
+                            session.deviceId,
+                            session.expiresAt,
+                            session.refreshToken);
+            Credential onDisk = loadSaved();
+            if (onDisk != null && onDisk.refreshToken.equals(session.refreshToken)) {
+                saveSaved(
+                        new Credential(
+                                session.refreshToken,
+                                session.accessToken,
+                                bestId,
+                                session.accountId,
+                                session.expiresAt,
+                                onDisk.validatedAt));
+            }
+            AppLog.w(
+                    "AliLogin",
+                    "drive switch: "
+                            + session.driveId
+                            + " -> "
+                            + bestId
+                            + " used="
+                            + bestUsed);
+            return updated;
+        } catch (IOException | RuntimeException error) {
+            AppLog.w(
+                    "AliLogin",
+                    "drive list failed, keep "
+                            + session.driveId
+                            + ": "
+                            + NetdiskShareHttp.describe(error));
+            return session;
         }
     }
 

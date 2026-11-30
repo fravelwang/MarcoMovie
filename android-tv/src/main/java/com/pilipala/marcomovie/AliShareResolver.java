@@ -117,10 +117,11 @@ final class AliShareResolver {
     private static final int MAX_BODY_BYTES = 1 << 20;
 
     /** 需要登录：本地没有 ali.json。 */
-    private static final String LOGIN_REQUIRED = "需要登录阿里云盘才能播放这条分享（顶部「网盘」→ 阿里，粘贴 refresh_token）";
+    private static final String LOGIN_REQUIRED =
+            "需要登录阿里云盘才能播放这条分享（顶部「网盘」→ 阿里 → 扫码登录）";
 
     /** 有凭据但接口回 401（登录失效）。 */
-    private static final String LOGIN_EXPIRED = "阿里云盘登录已失效，请在网盘中心重新粘贴 refresh_token";
+    private static final String LOGIN_EXPIRED = "阿里云盘登录已失效，请在网盘中心重新登录";
 
     /** 分享已取消 / 已过期 / 被删。 */
     private static final String SHARE_GONE = "阿里分享已失效（链接被取消或已过期），请换一条线路";
@@ -413,7 +414,13 @@ final class AliShareResolver {
                 return existing;
             }
         }
-        JsonObject answer = post(BATCH_URL, copyBody(shareId, fileId, folder, session.driveId), shareHeaders(shareToken));
+        // 转存是「账号 + 分享」两边的接口：既要账号 Authorization（目标盘），也要 x-share-token
+        // （来源分享）。只带 share token 会被服务端当未登录，401 又被翻成「登录已失效」——
+        // 2026-11-30 实测，Flutter 的 _save 是两组头都带。
+        Map<String, String> copyHeaders = new LinkedHashMap<>(shareHeaders(shareToken));
+        copyHeaders.putAll(session.headers());
+        JsonObject answer =
+                post(BATCH_URL, copyBody(shareId, fileId, folder, session.driveId), copyHeaders);
         String ownId = copiedFileId(answer);
         if (!ownId.isEmpty()) return ownId;
         throw new IOException("阿里分享转存失败，请检查剩余空间及分享权限");
@@ -470,7 +477,7 @@ final class AliShareResolver {
      *
      * <p>这里不抛：直链拿不到是常见情况（会员/权限），备用接口还有一次机会。
      */
-    private static String downloadUrl(AliLogin.Session session, String fileId) throws IOException {
+    static String downloadUrl(AliLogin.Session session, String fileId) throws IOException {
         try {
             JsonObject payload = new JsonObject();
             payload.addProperty("drive_id", session.driveId);
@@ -492,7 +499,7 @@ final class AliShareResolver {
      * 备用直链：{@code live_transcoding_task_list} 里按 {@code template_height} 从高到低取第一档可用的。
      * 清晰度数量在日志里记一行（只有档数和最高档，不记 URL）。
      */
-    private static String previewUrl(AliLogin.Session session, String fileId) throws IOException {
+    static String previewUrl(AliLogin.Session session, String fileId) throws IOException {
         try {
             JsonObject payload = new JsonObject();
             payload.addProperty("drive_id", session.driveId);

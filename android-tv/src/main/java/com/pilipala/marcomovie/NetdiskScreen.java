@@ -22,14 +22,14 @@ import java.util.concurrent.Executors;
  * rest (plugin fallback, ordering, cookie paste) sits behind 更多. Each folder is its own screen, so
  * the remote's back key goes up one level, exactly like a native drive app or FongMi's browser.
  *
- * <p>Every pill now switches the page to that drive ({@link #onDrivePill}): 夸克 and 百度 have a
- * native browser ({@link QuarkDriveClient} / {@link BaiduDriveClient} behind {@link NetdiskDrive}),
- * the other drives still say so honestly instead of showing a dead grid — and never leave the
- * previous drive's rows behind. Every 牌面 logs in the same way: 扫码为主 — {@link NetdiskWebLogin}
- * opens that drive's own web login page, the phone App scans the QR on the TV, and the credential is
- * captured from the WebView and saved. 手工粘贴 is kept as the 兜底 (Boss 2026-11-26: 不要手工粘
- * Cookie/token). 阿里 / 115 keep their account credential for their share resolvers; their browsers
- * are still out of scope; 115 目前只存凭据。
+ * <p>Every pill now switches the page to that drive ({@link #onDrivePill}): 夸克 / UC / 百度 / 阿里
+ * have a native browser ({@link QuarkDriveClient} / {@link UcDriveClient} / {@link
+ * BaiduDriveClient} / {@link AliDriveClient} behind {@link NetdiskDrive}), the other drives still
+ * say so honestly instead of showing a dead grid — and never leave the previous drive's rows
+ * behind. Every 牌面 logs in the same way: 扫码为主 — {@link NetdiskWebLogin} opens that drive's own
+ * web login page, the phone App scans the QR on the TV, and the credential is captured from the
+ * WebView and saved. 手工粘贴 is kept as the 兜底 (Boss 2026-11-26: 不要手工粘 Cookie/token).
+ * 115 目前只存凭据。
  */
 final class NetdiskScreen {
 
@@ -78,8 +78,9 @@ final class NetdiskScreen {
         this.dirName = dirName;
     }
 
-    /** The dir id a drive calls its root; the 网盘 and 百度 use different shapes. */
+    /** The dir id a drive calls its root; 阿里 uses {@code root}, 百度 {@code /}, the rest {@code 0}. */
     private static String rootDirOf(String key) {
+        if (AliLogin.PROVIDER.equals(key)) return AliDriveClient.ROOT_DIR;
         return BaiduLogin.PROVIDER.equals(key) ? "/" : "0";
     }
 
@@ -404,21 +405,21 @@ final class NetdiskScreen {
     // ------------------------------------------------------------------ grid
 
     /**
-     * 每个盘一段自己的状态话；只有真正接了原生浏览的盘（夸克、百度）才去列目录。没接的盘
+     * 每个盘一段自己的状态话；真正接了原生浏览的盘（夸克、UC、百度、阿里）才去列目录。没接的盘
      * 在这里就 return，格子区永远是空的 —— 不会残留上一个盘的文件。
      */
     private void load() {
         final int mine = ++generation;
         gridHost.removeAllViews();
         if (AliLogin.PROVIDER.equals(driveKey)) {
-            // 阿里的原生浏览不在本次范围：这里只把登录状态与去哪播说清楚，不摆一个死格子。
             AliLogin.Credential saved = AliLogin.loadSaved();
-            status.setText(
-                    saved == null
-                            ? "阿里云盘还没登录：点上面已选中的「阿里」牌面，再选「扫码登录」，用手机阿里云盘 App 扫电视上的二维码。这次只做登录与分享线路，原生浏览还没做。"
-                            : "阿里云盘已登录（"
-                                    + AliLogin.describe(saved)
-                                    + "）。这次只做登录与分享线路：播放走详情页的「阿里分享」线路，原生浏览还没做。");
+            if (saved == null) {
+                status.setText(
+                        "阿里云盘还没登录：点上面已选中的「阿里」牌面，再选「扫码登录」，用手机阿里云盘 App 扫电视上的二维码。"
+                                + "登录之后就能在这里浏览自己的文件、直接点视频播放。");
+                return;
+            }
+            listAsync(new AliDriveClient(saved), mine);
             return;
         }
         if (UcLogin.PROVIDER.equals(driveKey)) {
