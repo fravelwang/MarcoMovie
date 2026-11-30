@@ -25,7 +25,7 @@
   - 阿里分享转存：公开分享 `https://www.alipan.com/s/niDFDxBn89V` 的 11MB epub，`AliShareResolver.resolve` 返回直链，`media=206 type=application/oct-stream`；测试目录已删除，根目录与回收站回到 `items: []`；
   - 搜索：搜「欢迎来龙餐馆」，搜索结束 `全部 539`、87 个来源处理完、43 个有结果；第一张合并卡「木偶4K · 12 源」点开为正常详情页，显示 `来自 23 个站点`、2026 / 140 分钟 / 4K / WEB-DL / DTS 5.1 / HEVC、豆瓣 8.7；
   - 版本：`dumpsys package` 显示 `versionName=0.6.5`、`versionCode=102`。
-- **未覆盖**：真实视频分享完整「转存 → 播放器出画面」、4K / 长视频 / 拖动进度、其余 25 个 `pk:` 首来源候选逐部点击、`access_token` 到期刷新路径。`device_install_tested: false`、`device_playback_tested: false`。
+- **未覆盖**：真实视频分享完整「转存 → 播放器出画面」、4K / 长视频 / 拖动进度、其余 25 个 `pk:` 首来源候选逐部点击、`access_token` 到期刷新路径。构建记录仍标 `device_install_tested: false`、`device_playback_tested: false`；本次已做盒子安装、版本、阿里目录与搜索详情验证，未做全量播放验收。
 
 ## 安装与校验
 
