@@ -1,3 +1,17 @@
+## 2026-11-30 Android 电视 0.6.5：阿里云盘原生浏览与多盘选择、分享目录漏集与转存账号头修复、搜索目录卡空页修复（Android TV 0.6.5）
+
+- [Android 电视 / 盒子 0.6.5](docs/releases/android-tv-v0.6.5.md)
+- **阿里云盘原生浏览与播放（`AliDriveClient` / `NetdiskScreen`）**：
+  - 网盘中心「阿里」已登录后可直接列自己的盘、进目录、点视频播直链；
+  - 同账号多个 drive 时，当前盘为空会自动选 `Default` / `resource` 里已用空间最大的盘并写回 `ali.json`；实测「来自分享」目录在 resource 盘，旧版读的是空 backup 盘；
+  - `AliLogin.session()` 复用未过期 `access_token`，避免 auth 域名瞬断把可用会话误判成登录失败。
+- **阿里分享目录与转存（`AliShareProvider` / `AliShareResolver`）**：
+  - 单目录/单页失败只跳过这一支，兄弟目录继续；限速、超时、连接重置退避重试 3 次，修掉一个子目录失败导致整棵子树丢集的问题；
+  - `/adrive/v2/batch` 转存同时带账号 `Authorization` 与 `x-share-token`，修复转存时报「登录已失效」。
+- **搜索合并卡点到目录卡（`SourceLedger` / `MainActivity` / `GlobalSearchScreen`）**：
+  - 默认站解析跳过 `folder` / `action` / `msearch:` 这类非详情 listing，改选第一个真详情站；
+  - 所有来源都是目录/动作卡时改走同名匹配页，不再打开「第 1 页 · 这一页没有影片」。
+
 ## 2026-11-23 Windows x64 0.7.1 专项体验与解码升级：新增 MDK 核显兼容播放引擎、修复全屏隐藏进度条弹幕静止、剧集内刮削与弹幕集号校准、海报精准匹配及动态漫画/动漫区分（Windows 0.7.1）
 
 - [Windows 0.7.1](docs/releases/windows-v0.7.1.md)

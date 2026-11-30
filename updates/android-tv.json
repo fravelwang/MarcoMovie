@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "platform": "android-tv",
-  "versionName": "0.6.4",
-  "versionCode": 101,
+  "versionName": "0.6.5",
+  "versionCode": 102,
   "minSdk": 23,
   "size": 57510086,
-  "sha256": "0bb39d8879de42d73aed7ddaa97da4dc18a4e607606030af9be2c8a130e67c87",
-  "url": "https://github.com/fravelwang/MarcoMovie/releases/download/v0.6.4/MarcoMovie-0.6.4-android-tv.apk",
+  "sha256": "956d8591e3e53c6b098567f0ed9f959ec857010f38e9edcb43ab8f0db59f5292",
+  "url": "https://github.com/fravelwang/MarcoMovie/releases/download/v0.6.5/MarcoMovie-0.6.5-android-tv.apk",
   "prerelease": false,
-  "notes": "# 0.6.4\n\n- 详情页按站点域名表直接拼页面，补出站点页里的百度/UC 分享线路，不再拦截插件请求。\n- 默认线按「第一集能不能播」挑；夸克线里的真 ISO 标「镜像」，改名视频按服务端类型照常播。\n- 自动换源关着时，线路失败不再自动跳到别的线路。\n"
+  "notes": "# 0.6.5\n\n- 阿里云盘：网盘中心可浏览自己的盘并播放；同账号多盘自动选有内容的盘。\n- 阿里分享：单目录失败不再丢整集，限速/超时重试；转存补账号头。\n- 搜索：合并卡遇到目录/动作卡改走标题解析，不再打开空目录页。\n"
 }
