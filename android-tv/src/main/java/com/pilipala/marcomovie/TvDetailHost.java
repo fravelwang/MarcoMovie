@@ -1436,6 +1436,7 @@ final class TvDetailHost {
                         a,
                         site,
                         url,
+                        resolved.title,
                         valid,
                         shareLines -> {
                             AppLog.w(

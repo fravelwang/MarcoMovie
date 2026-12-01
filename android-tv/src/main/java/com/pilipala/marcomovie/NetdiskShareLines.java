@@ -161,7 +161,7 @@ final class NetdiskShareLines {
         if (!shouldTry(site, video)) return false;
         final String detailId = text(video.id).trim();
         if (detailId.isEmpty()) return false;
-        return dispatch(a, site, detailId, false, valid, done, onNothing);
+        return dispatch(a, site, detailId, false, video.title, valid, done, onNothing);
     }
 
     /**
@@ -178,13 +178,14 @@ final class NetdiskShareLines {
             MainActivity a,
             Cms.Site site,
             String pageUrl,
+            String expectedTitle,
             TvDetailHost.Valid valid,
             MainActivity.Done<List<Cms.Line>> done,
             Runnable onNothing) {
         if (a == null || site == null) return false;
         String url = text(pageUrl).trim();
         if (!isHttp(url)) return false;
-        return dispatch(a, site, url, true, valid, done, onNothing);
+        return dispatch(a, site, url, true, expectedTitle, valid, done, onNothing);
     }
 
     /**
@@ -195,6 +196,7 @@ final class NetdiskShareLines {
             Cms.Site site,
             String detailId,
             boolean pageSourced,
+            String expectedTitle,
             TvDetailHost.Valid valid,
             MainActivity.Done<List<Cms.Line>> done,
             Runnable onNothing) {
@@ -205,7 +207,7 @@ final class NetdiskShareLines {
                 () -> {
                     List<Cms.Line> lines = null;
                     try {
-                        lines = build(a, site, detailId, pageSourced);
+                        lines = build(a, site, detailId, pageSourced, expectedTitle);
                     } catch (Throwable error) {
                         AppLog.w(TAG, "build failed", error);
                     }
@@ -318,19 +320,23 @@ final class NetdiskShareLines {
      * @return 新造的线路；没分享 / 全失效 / 网络失败都返回 null（不抛）
      */
     static List<Cms.Line> build(MainActivity a, Cms.Site site, String detailId) {
-        return build(a, site, detailId, false);
+        return build(a, site, detailId, false, "");
     }
 
     /**
      * 同上，{@code pageSourced} 为真时线路名加 {@link #PAGE_SOURCE_SUFFIX}（站点页兜底）。
      */
     static List<Cms.Line> build(
-            MainActivity a, Cms.Site site, String detailId, boolean pageSourced) {
+            MainActivity a,
+            Cms.Site site,
+            String detailId,
+            boolean pageSourced,
+            String expectedTitle) {
         if (a == null || site == null) return null;
         String id = text(detailId).trim();
         if (id.isEmpty()) return null;
         final long now = System.currentTimeMillis();
-        final String key = cacheKey(site, id);
+        final String key = cacheKey(site, id, expectedTitle);
         CacheEntry cached = CACHE.get(key);
         if (cached != null) {
             long ttl = cached.lines.isEmpty() ? EMPTY_CACHE_TTL_MS : CACHE_TTL_MS;
@@ -342,7 +348,7 @@ final class NetdiskShareLines {
         }
         Plan plan;
         try {
-            plan = plan(site, id, pageSourced);
+            plan = plan(site, id, pageSourced, expectedTitle);
         } catch (RuntimeException error) {
             AppLog.w(TAG, "plan crashed", error);
             return null;
@@ -358,7 +364,8 @@ final class NetdiskShareLines {
      * 一次完整的计划：页面 → 分享 → 各 provider 的线路。返回 null 表示这次不该记进缓存（网络失败等），
      * {@link Plan#lines} 为空表示「看过了，没有可用的」。
      */
-    private static Plan plan(Cms.Site site, String detailId, boolean pageSourced) {
+    private static Plan plan(
+            Cms.Site site, String detailId, boolean pageSourced, String expectedTitle) {
         String pageUrl = detailUrl(site, detailId);
         if (pageUrl.isEmpty()) {
             AppLog.w(TAG, "skip: no site root in ext/api of " + text(site.key));
@@ -370,6 +377,18 @@ final class NetdiskShareLines {
         } catch (Exception error) {
             AppLog.w(TAG, "detail page failed " + pageUrl + ": " + describe(error));
             return null;
+        }
+        String actualTitle = pageTitle(html);
+        if (!titleMatches(actualTitle, expectedTitle)) {
+            // 站点页兜底用的是“最近抓过的一页”，可能属于别的片；标题对不上就不并线路，
+            // 否则《我的有罪之人》会被并进《遮天》的 184 集 UC 分享（2026-12-02 实测）。
+            AppLog.w(
+                    TAG,
+                    "skip: page title mismatch page="
+                            + text(actualTitle)
+                            + " expected="
+                            + text(expectedTitle));
+            return new Plan(new ArrayList<>(), false);
         }
         List<PageShare> shares = sharesIn(html);
         if (shares.isEmpty()) {
@@ -436,8 +455,14 @@ final class NetdiskShareLines {
      * {@code 站|详情} 当键，扫码登录后的 10 分钟内会一直吃这份只有 UC 的旧结果，看起来像"登录没用"。
      * 加上这一位，登录后立刻换键、立刻重试。
      */
-    private static String cacheKey(Cms.Site site, String detailId) {
-        return text(site.key) + "|" + detailId + "|qk=" + (QuarkShareProvider.credentialReady() ? "1" : "0");
+    private static String cacheKey(Cms.Site site, String detailId, String expectedTitle) {
+        return text(site.key)
+                + "|"
+                + detailId
+                + "|t="
+                + cleanTitle(expectedTitle)
+                + "|qk="
+                + (QuarkShareProvider.credentialReady() ? "1" : "0");
     }
 
     /** 按 host 找认领这条链接的 provider；都认不了返回 null。 */
@@ -469,6 +494,45 @@ final class NetdiskShareLines {
         if (value.endsWith("分享")) return value.substring(0, value.length() - 2) + "原画";
         if (value.endsWith("原画")) return value;
         return value;
+    }
+
+    /** 页面标题：<title>，没有就看 og:title。只用于判断这页是不是这部片。 */
+    private static String pageTitle(String html) {
+        String value = text(html);
+        if (value.isEmpty()) return "";
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile(
+                                "<title[^>]*>(.*?)</title>",
+                                java.util.regex.Pattern.CASE_INSENSITIVE
+                                        | java.util.regex.Pattern.DOTALL)
+                        .matcher(value);
+        if (m.find()) return cleanTitle(m.group(1));
+        m =
+                java.util.regex.Pattern.compile(
+                                "<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']*)",
+                                java.util.regex.Pattern.CASE_INSENSITIVE)
+                        .matcher(value);
+        if (m.find()) return cleanTitle(m.group(1));
+        return "";
+    }
+
+    /** 去掉站点后缀、标签、空白与标点，只留可比较的标题核心。 */
+    private static String cleanTitle(String raw) {
+        String value = text(raw).replaceAll("<[^>]*>", " ").trim();
+        int cut = value.indexOf("--");
+        if (cut > 0) value = value.substring(0, cut);
+        int dash = value.indexOf(" - ");
+        if (dash > 0) value = value.substring(0, dash);
+        value = value.replace("&amp;", "&").replace("&nbsp;", " ");
+        return value.replaceAll("[\\s\\p{Punct}，。！？、：；“”‘’（）《》【】·—…]+", "");
+    }
+
+    /** 标题核心互相包含即视为同一部；空标题不拦（页面没给标题时保持旧行为）。 */
+    private static boolean titleMatches(String actual, String expected) {
+        String a = cleanTitle(actual);
+        String b = cleanTitle(expected);
+        if (a.isEmpty() || b.isEmpty()) return true;
+        return a.contains(b) || b.contains(a);
     }
 
     /** provider 给的线路 → 缓存用的计划（名字 + 每集 id）。空 episode 的线路丢掉。 */
