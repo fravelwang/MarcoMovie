@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "platform": "android-tv",
-  "versionName": "0.6.5",
-  "versionCode": 102,
+  "versionName": "0.6.6",
+  "versionCode": 103,
   "minSdk": 23,
-  "size": 57510086,
-  "sha256": "956d8591e3e53c6b098567f0ed9f959ec857010f38e9edcb43ab8f0db59f5292",
-  "url": "https://github.com/fravelwang/MarcoMovie/releases/download/v0.6.5/MarcoMovie-0.6.5-android-tv.apk",
+  "size": 57514182,
+  "sha256": "00faf2c91105010197f97b2d7fda6cbce38319a8e9ec3a69d33186410583db4a",
+  "url": "https://github.com/fravelwang/MarcoMovie/releases/download/v0.6.6/MarcoMovie-0.6.6-android-tv.apk",
   "prerelease": false,
-  "notes": "# 0.6.5\n\n- 阿里云盘：网盘中心可浏览自己的盘并播放；同账号多盘自动选有内容的盘。\n- 阿里分享：单目录失败不再丢整集，限速/超时重试；转存补账号头。\n- 搜索：合并卡遇到目录/动作卡改走标题解析，不再打开空目录页。\n"
+  "notes": "# 0.6.6\n\n- 详情页兜底按页面标题校验来源页；页面标题与请求标题不一致时不合并分享线路。\n- 分享线路缓存键加入标题，避免错误结果跨标题复用。\n"
 }
